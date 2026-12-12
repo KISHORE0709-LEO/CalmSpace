@@ -2,7 +2,7 @@
  * Doctor — Therapy Session Schedule & Management
  * Schedule new sessions, view all sessions, start live sessions.
  */
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { DoctorShell } from "@/components/DoctorShell";
 import {
@@ -41,6 +41,16 @@ const STATUS_LABELS: Record<string, string> = {
   scheduled: "Scheduled",
 };
 
+/** Returns 'completed' if scheduled_time + duration has passed, otherwise the real status. */
+function effectiveStatus(session: TherapySession): string {
+  if (["completed", "cancelled", "declined"].includes(session.status)) return session.status;
+  if (session.scheduled_time) {
+    const end = new Date(session.scheduled_time).getTime() + session.duration_minutes * 60_000;
+    if (Date.now() >= end) return "completed";
+  }
+  return session.status;
+}
+
 export default function TherapySetup() {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
@@ -50,6 +60,7 @@ export default function TherapySetup() {
   const [creating, setCreating] = useState(false);
   const [copiedUid, setCopiedUid] = useState<string | null>(null);
   const [linkedChildren, setLinkedChildren] = useState<LinkedChild[]>([]);
+  const [, setTick] = useState(0); // forces re-render every minute for live expiry
 
   // Form state
   const [childUserId, setChildUserId] = useState("");
@@ -73,16 +84,19 @@ export default function TherapySetup() {
     };
     load();
     const interval = setInterval(load, 5000);
+    // Tick every 30s to re-evaluate effectiveStatus client-side
+    const ticker = setInterval(() => setTick(t => t + 1), 30_000);
     // Load linked children for the dropdown
     careTeamApi.getMyChildren(user.uid).then(children => {
       setLinkedChildren(children);
       if (children.length > 0 && !childUserId) setChildUserId(String(children[0].id));
     });
-    return () => clearInterval(interval);
+    return () => { clearInterval(interval); clearInterval(ticker); };
   }, [user]);
 
   const handleCreate = async () => {
     if (!user) return;
+    if (!childUserId) { toast.error("Please select a patient first."); return; }
     setCreating(true);
     try {
       let scheduledTimeISO: string | undefined;
@@ -104,8 +118,8 @@ export default function TherapySetup() {
       setCreatedSession(session);
       setSessions((prev) => [session, ...prev]);
       toast.success("Session created! Link generated.");
-    } catch (err) {
-      toast.error("Failed to create session. Please try again.");
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create session. Is the backend running?");
     } finally {
       setCreating(false);
     }
@@ -174,9 +188,14 @@ export default function TherapySetup() {
                 <div key={session.id} className="calm-card border-2 border-foreground/10 hover:border-foreground/30 transition-all group">
                   <div className="flex flex-col md:flex-row md:items-center gap-4">
                     {/* Status badge */}
-                    <div className={`px-3 py-1 rounded-full text-xs font-black border self-start ${STATUS_COLORS[session.status] || STATUS_COLORS.scheduled}`}>
-                      {STATUS_LABELS[session.status] || session.status}
-                    </div>
+                    {(() => {
+                      const status = effectiveStatus(session);
+                      return (
+                        <div className={`px-3 py-1 rounded-full text-xs font-black border self-start ${STATUS_COLORS[status] || STATUS_COLORS.scheduled}`}>
+                          {STATUS_LABELS[status] || status}
+                        </div>
+                      );
+                    })()}
 
                     <div className="flex-1 min-w-0">
                       <h3 className="font-black text-lg truncate">{session.title}</h3>
@@ -215,7 +234,7 @@ export default function TherapySetup() {
                       </button>
 
                       {/* Start / Enter */}
-                      {["accepted", "pending_acceptance", "scheduled"].includes(session.status) && (
+                      {["accepted", "pending_acceptance", "scheduled"].includes(effectiveStatus(session)) && (
                         <Button
                           onClick={() => handleStartSession(session)}
                           className="font-black h-10 rounded-xl"
@@ -223,7 +242,7 @@ export default function TherapySetup() {
                           <Video className="w-4 h-4 mr-2" /> Start Session
                         </Button>
                       )}
-                      {session.status === "live" && (
+                      {effectiveStatus(session) === "live" && (
                         <Button
                           onClick={() => navigate("/doctor/therapy/room", { state: { session } })}
                           className="font-black h-10 rounded-xl bg-red-500 hover:bg-red-600"

@@ -84,17 +84,14 @@ async function apiFetch(path: string, options?: RequestInit) {
 export async function fetchSessions(firebaseUid: string): Promise<TherapySession[]> {
   try {
     return await apiFetch(`/api/therapy/sessions?firebase_uid=${encodeURIComponent(firebaseUid)}`);
-  } catch {
-    return MOCK_SESSIONS;
+  } catch (e) {
+    console.warn("[therapyApi] fetchSessions failed:", e);
+    return [];
   }
 }
 
 export async function fetchSession(sessionId: number, firebaseUid: string): Promise<TherapySession> {
-  try {
-    return await apiFetch(`/api/therapy/sessions/${sessionId}?firebase_uid=${encodeURIComponent(firebaseUid)}`);
-  } catch {
-    return MOCK_SESSIONS.find((s) => s.id === sessionId) || MOCK_SESSIONS[0];
-  }
+  return apiFetch(`/api/therapy/sessions/${sessionId}?firebase_uid=${encodeURIComponent(firebaseUid)}`);
 }
 
 export interface CreateSessionPayload {
@@ -111,33 +108,11 @@ export interface CreateSessionPayload {
 }
 
 export async function createSession(payload: CreateSessionPayload): Promise<TherapySession> {
-  try {
-    return await apiFetch("/api/therapy/sessions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    // Return a mock created session
-    const mock: TherapySession = {
-      id: Date.now(),
-      session_uid: `${Math.random().toString(36).slice(2, 5)}-${Math.random().toString(36).slice(2, 6)}-${Math.random().toString(36).slice(2, 5)}`,
-      title: payload.title || "New Therapy Session",
-      session_type: payload.session_type,
-      status: "pending_acceptance",
-      scheduled_time: payload.scheduled_time,
-      duration_minutes: payload.duration_minutes,
-      goals: payload.goals,
-      notes: payload.notes,
-      doctor_user_id: 1,
-      child_user_id: payload.child_user_id,
-      created_at: new Date().toISOString(),
-      doctor_name: "Dr. (You)",
-      child_name: "Child",
-      participants: [],
-    };
-    return mock;
-  }
+  return apiFetch("/api/therapy/sessions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function respondToInvite(
@@ -145,15 +120,11 @@ export async function respondToInvite(
   firebaseUid: string,
   response: "accepted" | "declined"
 ): Promise<TherapySession> {
-  try {
-    return await apiFetch(`/api/therapy/sessions/${sessionId}/respond`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ firebase_uid: firebaseUid, response }),
-    });
-  } catch {
-    return MOCK_SESSIONS[0];
-  }
+  return apiFetch(`/api/therapy/sessions/${sessionId}/respond`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ firebase_uid: firebaseUid, response }),
+  });
 }
 
 export async function updateSessionStatus(
@@ -167,8 +138,9 @@ export async function updateSessionStatus(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ firebase_uid: firebaseUid, status }),
     });
-  } catch {
-    return MOCK_SESSIONS[0];
+  } catch (e) {
+    console.warn("[therapyApi] updateSessionStatus failed:", e);
+    throw e;
   }
 }
 

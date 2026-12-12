@@ -71,8 +71,26 @@ export default function TherapySessions() {
     navigate("/parent/therapy/room", { state: { session } });
   };
 
-  const upcomingSessions = sessions.filter((s) => !["completed", "cancelled", "declined"].includes(s.status));
-  const pastSessions = sessions.filter((s) => ["completed", "cancelled", "declined"].includes(s.status));
+  const upcomingSessions = sessions
+    .filter((s) => !["completed", "cancelled", "declined"].includes(s.status))
+    .sort((a, b) => {
+      if (!a.scheduled_time) return 1;
+      if (!b.scheduled_time) return -1;
+      return new Date(a.scheduled_time).getTime() - new Date(b.scheduled_time).getTime();
+    });
+  const pastSessions = sessions
+    .filter((s) => ["completed", "cancelled", "declined"].includes(s.status))
+    .sort((a, b) => new Date(b.scheduled_time || b.created_at).getTime() - new Date(a.scheduled_time || a.created_at).getTime());
+
+  // Group past sessions by month
+  const pastByMonth: Record<string, TherapySession[]> = {};
+  pastSessions.forEach(s => {
+    const key = s.scheduled_time
+      ? new Date(s.scheduled_time).toLocaleDateString([], { month: "long", year: "numeric" })
+      : "Unknown Date";
+    if (!pastByMonth[key]) pastByMonth[key] = [];
+    pastByMonth[key].push(s);
+  });
 
   return (
     <ParentShell title="" subtitle="" fullWidth>
@@ -113,8 +131,13 @@ export default function TherapySessions() {
                     );
                     const isPending = session.status === "pending_acceptance" && myParticipant?.invite_status === "pending";
                     const isLive = session.status === "live";
-                    // const canJoin = myParticipant?.invite_status === "accepted" && ["accepted", "live"].includes(session.status);
-                    const canJoin = (myParticipant?.invite_status === "accepted" || session.status === "live") && ["accepted", "live"].includes(session.status);
+                    const canJoin = isLive || (session.status === "accepted" && myParticipant?.invite_status === "accepted");
+                    const timeLabel = session.scheduled_time
+                      ? new Date(session.scheduled_time).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
+                      : null;
+                    const timeStr = session.scheduled_time
+                      ? new Date(session.scheduled_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                      : null;
 
                     return (
                       <div key={session.id} className={`calm-card border-4 transition-all ${
@@ -149,16 +172,16 @@ export default function TherapySessions() {
                             </div>
 
                             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-                              {session.scheduled_time && (
+                              {timeLabel && (
                                 <div className="flex items-center gap-2 text-muted-foreground font-bold">
                                   <Calendar className="w-4 h-4 text-primary shrink-0" />
-                                  {new Date(session.scheduled_time).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+                                  {timeLabel}
                                 </div>
                               )}
-                              {session.scheduled_time && (
+                              {timeStr && (
                                 <div className="flex items-center gap-2 text-muted-foreground font-bold">
                                   <Clock className="w-4 h-4 text-primary shrink-0" />
-                                  {new Date(session.scheduled_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                                  {timeStr}
                                 </div>
                               )}
                               <div className="flex items-center gap-2 text-muted-foreground font-bold">
@@ -224,29 +247,41 @@ export default function TherapySessions() {
               )}
             </section>
 
-            {/* ── Past Sessions ── */}
-            {pastSessions.length > 0 && (
+            {/* ── Past Sessions grouped by month ── */}
+            {Object.keys(pastByMonth).length > 0 && (
               <section>
                 <h2 className="text-xl font-black mb-4 flex items-center gap-2">
                   <History className="w-5 h-5 text-muted-foreground" /> Past Sessions
                 </h2>
-                <div className="space-y-3">
-                  {pastSessions.map((session) => (
-                    <div key={session.id} className="calm-card border border-foreground/10 opacity-80 hover:opacity-100 transition-opacity">
-                      <div className="flex items-center justify-between gap-4 flex-wrap">
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-black text-base truncate">{session.title}</h3>
-                          <p className="text-xs text-muted-foreground font-bold mt-0.5">
-                            {session.doctor_name} · {session.scheduled_time ? new Date(session.scheduled_time).toLocaleDateString() : "No date"}
-                          </p>
+                {Object.entries(pastByMonth).map(([month, monthSessions]) => (
+                  <div key={month} className="mb-6">
+                    <p className="text-xs font-black uppercase tracking-widest text-muted-foreground mb-3 pl-1">{month}</p>
+                    <div className="space-y-3">
+                      {monthSessions.map((session) => (
+                        <div key={session.id} className="calm-card border border-foreground/10 hover:border-foreground/30 transition-all">
+                          <div className="flex items-center justify-between gap-4 flex-wrap">
+                            <div className="flex items-center gap-4 flex-1 min-w-0">
+                              <div className="w-10 h-10 rounded-full bg-primary/10 border-2 border-primary/30 flex items-center justify-center text-sm font-black text-primary shrink-0">
+                                {(session.doctor_name || "D").charAt(0)}
+                              </div>
+                              <div className="min-w-0">
+                                <h3 className="font-black text-base truncate">{session.title}</h3>
+                                <p className="text-xs text-muted-foreground font-bold mt-0.5">
+                                  {session.doctor_name}
+                                  {session.scheduled_time && ` · ${new Date(session.scheduled_time).toLocaleDateString([], { month: "short", day: "numeric" })} at ${new Date(session.scheduled_time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
+                                  {` · ${session.duration_minutes} min`}
+                                </p>
+                              </div>
+                            </div>
+                            <span className={`px-3 py-1 rounded-full text-xs font-black border shrink-0 ${STATUS_PILL[session.status] || ""}`}>
+                              {STATUS_TEXT[session.status] || session.status}
+                            </span>
+                          </div>
                         </div>
-                        <span className={`px-3 py-1 rounded-full text-xs font-black border ${STATUS_PILL[session.status] || ""}`}>
-                          {STATUS_TEXT[session.status] || session.status}
-                        </span>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </section>
             )}
           </div>

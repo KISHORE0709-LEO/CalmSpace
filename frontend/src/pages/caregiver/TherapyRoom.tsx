@@ -1,6 +1,5 @@
 /**
  * Caregiver — Therapy Room
- * Joins the virtual therapy session as a support caregiver.
  */
 import { useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -10,26 +9,6 @@ import CalmMeetProvider from "@/contexts/CalmMeetProvider";
 import MeetingRoom from "@/components/MeetingRoom";
 import { Loader2 } from "lucide-react";
 
-const MOCK_SESSION: TherapySession = {
-  id: 1,
-  session_uid: "calm-therapy-demo",
-  title: "Therapy Session",
-  session_type: "follow-up",
-  status: "live",
-  duration_minutes: 45,
-  doctor_user_id: 1,
-  child_user_id: 2,
-  created_at: new Date().toISOString(),
-  doctor_name: "Dr. Arya Sharma",
-  child_name: "Rahul Kumar",
-  participants: [
-    { id: 1, user_id: 1, role: "doctor", invite_status: "accepted", user_name: "Dr. Arya Sharma" },
-    { id: 2, user_id: 2, role: "child", invite_status: "accepted", user_name: "Rahul Kumar" },
-    { id: 3, user_id: 3, role: "parent", invite_status: "accepted", user_name: "Parent User" },
-    { id: 4, user_id: 4, role: "caregiver", invite_status: "accepted", user_name: "Caregiver" },
-  ],
-};
-
 export default function CaregiverTherapyRoom() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -37,18 +16,18 @@ export default function CaregiverTherapyRoom() {
   const [streamToken, setStreamToken] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(true);
 
-  const session: TherapySession = location.state?.session || MOCK_SESSION;
+  const session: TherapySession | null = location.state?.session || null;
 
   useEffect(() => {
-    if (!user) {
-      setTokenLoading(false);
-      return;
-    }
+    if (!session) { navigate("/caregiver/therapy"); return; }
+    if (!user) { setTokenLoading(false); return; }
     fetchStreamToken(user.uid)
       .then((data) => setStreamToken(data.token))
       .catch(() => {})
       .finally(() => setTokenLoading(false));
-  }, [user]);
+  }, [user, session]);
+
+  if (!session) return null;
 
   if (tokenLoading) {
     return (

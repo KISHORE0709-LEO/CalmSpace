@@ -50,12 +50,14 @@ const HandoffNotes = () => {
   const handleOpenAddModal = () => {
     setEditingNoteId(null);
     setNoteForm({ title: "", content: "", category: "Routine" });
+    setIsSaving(false);
     setIsNoteModalOpen(true);
   };
 
   const handleOpenEditModal = (note: HandoffNote) => {
     setEditingNoteId(note.id);
     setNoteForm({ title: note.title, content: note.content, category: note.category });
+    setIsSaving(false);
     setIsNoteModalOpen(true);
   };
 
@@ -85,10 +87,10 @@ const HandoffNotes = () => {
         toast.success("Note added");
       }
       setIsNoteModalOpen(false);
+      setIsSaving(false);
     } catch (e) {
       console.error(e);
       toast.error("Failed to save note");
-    } finally {
       setIsSaving(false);
     }
   };

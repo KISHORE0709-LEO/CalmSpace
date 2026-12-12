@@ -72,7 +72,7 @@ async def handle_emotion_watch_ws(websocket: WebSocket, child_id: int):
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Child not found")
             return
 
-        # Verify caller is linked to this child
+        # Verify caller is linked to this child OR is a session participant for this child
         if user.role != "child":
             link = db.query(models.Link).filter(
                 models.Link.child_id == child_id,
@@ -80,8 +80,19 @@ async def handle_emotion_watch_ws(websocket: WebSocket, child_id: int):
                 models.Link.status == "active"
             ).first()
             if not link:
-                await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Not authorized")
-                return
+                # Also allow if they are a therapy session participant for this child
+                from app.routes.therapy_sessions import router as _  # noqa — ensure models loaded
+                session_participant = db.query(models.TherapySessionParticipant).join(
+                    models.TherapySession,
+                    models.TherapySession.id == models.TherapySessionParticipant.session_id
+                ).filter(
+                    models.TherapySession.child_user_id == child_id,
+                    models.TherapySessionParticipant.user_id == user.id,
+                    models.TherapySessionParticipant.invite_status == "accepted"
+                ).first()
+                if not session_participant:
+                    await websocket.close(code=status.WS_1008_POLICY_VIOLATION, reason="Not authorized")
+                    return
 
         await websocket.accept()
         await _add_watcher(child_id, websocket)
