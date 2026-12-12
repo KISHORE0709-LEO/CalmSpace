@@ -1,6 +1,5 @@
 /**
  * Doctor — Therapy Room
- * Joins the virtual session as the host/doctor.
  */
 import { useNavigate, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
@@ -10,27 +9,6 @@ import CalmMeetProvider from "@/contexts/CalmMeetProvider";
 import MeetingRoom from "@/components/MeetingRoom";
 import { Loader2 } from "lucide-react";
 
-// Fallback mock session when navigated without state
-const MOCK_SESSION: TherapySession = {
-  id: 1,
-  session_uid: "calm-therapy-demo",
-  title: "Therapy Session",
-  session_type: "follow-up",
-  status: "live",
-  duration_minutes: 45,
-  doctor_user_id: 1,
-  child_user_id: 2,
-  created_at: new Date().toISOString(),
-  doctor_name: "Dr. Arya Sharma",
-  child_name: "Rahul Kumar",
-  participants: [
-    { id: 1, user_id: 1, role: "doctor", invite_status: "accepted", user_name: "Dr. Arya Sharma" },
-    { id: 2, user_id: 2, role: "child", invite_status: "accepted", user_name: "Rahul Kumar" },
-    { id: 3, user_id: 3, role: "parent", invite_status: "accepted", user_name: "Parent User" },
-    { id: 4, user_id: 4, role: "caregiver", invite_status: "accepted", user_name: "Caregiver" },
-  ],
-};
-
 export default function DoctorTherapyRoom() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -38,26 +16,25 @@ export default function DoctorTherapyRoom() {
   const [streamToken, setStreamToken] = useState<string | null>(null);
   const [tokenLoading, setTokenLoading] = useState(true);
 
-  const session: TherapySession = location.state?.session || MOCK_SESSION;
+  const session: TherapySession | null = location.state?.session || null;
 
   useEffect(() => {
-    if (!user) {
-      // No Firebase user — proceed in guest/dev mode (no token)
-      setTokenLoading(false);
-      return;
-    }
+    if (!session) { navigate("/doctor/therapy/setup"); return; }
+    if (!user) { setTokenLoading(false); return; }
     fetchStreamToken(user.uid)
       .then((data) => setStreamToken(data.token))
-      .catch(() => {}) // silent — will join as guest
+      .catch(() => {})
       .finally(() => setTokenLoading(false));
-  }, [user]);
+  }, [user, session]);
 
   const handleEndSession = async () => {
-    if (user) {
+    if (user && session) {
       await updateSessionStatus(session.id, user.uid, "completed").catch(console.error);
     }
     navigate("/doctor/therapy/report", { state: { session } });
   };
+
+  if (!session) return null;
 
   if (tokenLoading) {
     return (

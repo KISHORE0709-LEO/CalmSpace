@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { CaregiverShell } from "@/components/CaregiverShell";
-import { Lightbulb, ShieldCheck, History, Loader2, Users, AlertTriangle, Wifi, WifiOff } from "lucide-react";
+import { Lightbulb, ShieldCheck, History, Loader2, Users, AlertTriangle, Wifi, WifiOff, RefreshCw } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { careTeamApi, LinkedChild } from "@/lib/careTeamApi";
+import { careTeamApi, LinkedChild, EmotionEntry } from "@/lib/careTeamApi";
 import { useChildEmotionWatch } from "@/hooks/useChildEmotionWatch";
 import { useNavigate } from "react-router-dom";
 
@@ -21,14 +21,17 @@ const LiveEmotion = () => {
   const [selectedChild, setSelectedChild] = useState<LinkedChild | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeline, setTimeline] = useState<{ emotion: string; time: string }[]>([]);
+  const [historyLogs, setHistoryLogs] = useState<EmotionEntry[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const lastEmotionRef = useRef<string>("");
+  const lastLoggedAtRef = useRef<string>("");
 
   const { packet, status: wsStatus } = useChildEmotionWatch(selectedChild?.id ?? null);
 
   const emotion = packet?.state || "Unknown";
   const confidence = packet?.confidence || 0;
   const probs = packet?.probs || { Calm: 0, Happy: 0, Distressed: 0, Overwhelmed: 0 };
-  const isLive = wsStatus === "connected" && packet?.type === "live";
+  const hasData = !!packet && emotion !== "Unknown";
   const isCrisis = emotion === "Overwhelmed" && confidence > 0.5;
   const cfg = EMOTION_CONFIG[emotion as keyof typeof EMOTION_CONFIG] ?? EMOTION_CONFIG.Unknown;
 
@@ -45,13 +48,28 @@ const LiveEmotion = () => {
       .finally(() => setLoading(false));
   }, [user]);
 
+  const loadHistory = useCallback(() => {
+    if (!selectedChild || !user) return;
+    setLoadingHistory(true);
+    careTeamApi.getHistory(selectedChild.id, user.uid, 200)
+      .then(setHistoryLogs)
+      .finally(() => setLoadingHistory(false));
+  }, [selectedChild, user]);
+
   useEffect(() => {
-    if (emotion !== "Unknown" && emotion !== lastEmotionRef.current) {
-      lastEmotionRef.current = emotion;
-      const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-      setTimeline(prev => [{ emotion, time: now }, ...prev].slice(0, 8));
-    }
-  }, [emotion]);
+    loadHistory();
+    const interval = setInterval(loadHistory, 15000);
+    return () => clearInterval(interval);
+  }, [loadHistory]);
+
+  useEffect(() => {
+    if (!packet || !packet.logged_at) return;
+    if (packet.logged_at === lastLoggedAtRef.current) return;
+    lastLoggedAtRef.current = packet.logged_at;
+    if (emotion === "Unknown") return;
+    const now = new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    setTimeline(prev => [{ emotion, time: now }, ...prev].slice(0, 20));
+  }, [packet]);
 
   if (loading) return (
     <CaregiverShell fullWidth>
@@ -89,10 +107,10 @@ const LiveEmotion = () => {
 
           <div className="calm-card bg-white border-4 border-foreground shadow-pop rounded-2xl p-6 flex flex-col gap-4">
             <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full font-black text-sm justify-center border-2 ${
-              wsStatus === "connected" ? "bg-green-100 border-green-400 text-green-800" : "bg-amber-100 border-amber-400 text-amber-800"
+              hasData ? "bg-green-100 border-green-400 text-green-800" : "bg-amber-100 border-amber-400 text-amber-800"
             }`}>
               {wsStatus === "connected" ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-              {isLive ? "🔴 Live" : packet ? "📊 Last Known" : "Waiting…"}
+              {hasData ? "🔴 Live" : packet ? "📊 Last Known" : "Waiting…"}
             </div>
             <div className="flex items-center gap-4 pt-2">
               <div className="w-14 h-14 rounded-full bg-blue-100 border-4 border-foreground shadow-pop-sm flex items-center justify-center text-xl font-black text-blue-900 shrink-0">
@@ -101,7 +119,7 @@ const LiveEmotion = () => {
               <div>
                 <h2 className="text-lg font-black">{selectedChild?.name}</h2>
                 <p className="text-xs font-bold text-muted-foreground">
-                  {packet?.logged_at ? `Last: ${new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No data yet"}
+                  {packet?.logged_at ? `Updated: ${new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : "No data yet"}
                 </p>
               </div>
             </div>
@@ -146,7 +164,7 @@ const LiveEmotion = () => {
 
           <div className={`calm-card bg-gradient-to-br ${cfg.bg} border-4 border-foreground shadow-pop-xl p-8 lg:p-12 flex flex-col items-center text-center`}>
             <div className={`inline-flex items-center gap-2 bg-white/90 border-4 border-foreground shadow-pop px-5 py-1.5 rounded-full font-black uppercase tracking-widest ${cfg.text} mb-6 text-xs`}>
-              {isLive ? "🟢 Live" : "📊 Last Known"} · {cfg.label}
+              {hasData ? "🟢 Live" : "📊 Last Known"} · {cfg.label}
             </div>
             <div className="text-[100px] leading-none drop-shadow-2xl mb-4 transition-all duration-500">{cfg.emoji}</div>
             <h1 className={`text-5xl font-black ${cfg.text} tracking-tight mb-2`}>{cfg.label}</h1>
@@ -204,6 +222,64 @@ const LiveEmotion = () => {
               <span className="font-black text-red-900">🚨 View Crisis Log</span>
             </button>
           </div>
+        </div>
+
+        {/* Day-wise Emotion History */}
+        <div className="mt-10">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-2xl font-black flex items-center gap-2">
+              <History className="w-6 h-6 text-primary" /> Emotion History Log
+            </h2>
+            <button onClick={loadHistory} className="p-2 rounded-xl border-2 border-foreground/20 hover:bg-muted transition-all">
+              <RefreshCw className={`w-4 h-4 ${loadingHistory ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+          {historyLogs.length === 0 ? (
+            <div className="calm-card p-10 text-center border-2 border-foreground/10">
+              <p className="font-black text-muted-foreground">No emotion history yet.</p>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {Object.entries(
+                historyLogs.reduce((acc, l) => {
+                  const day = new Date(l.logged_at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+                  if (!acc[day]) acc[day] = [];
+                  acc[day].push(l);
+                  return acc;
+                }, {} as Record<string, typeof historyLogs>)
+              ).map(([day, logs]) => (
+                <div key={day}>
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="h-px flex-1 bg-foreground/10" />
+                    <span className="text-xs font-black uppercase tracking-widest text-muted-foreground px-3 py-1 bg-muted rounded-full border border-foreground/10">{day}</span>
+                    <div className="h-px flex-1 bg-foreground/10" />
+                  </div>
+                  <div className="space-y-2">
+                    {logs.map(log => {
+                      const lcfg = EMOTION_CONFIG[log.state as keyof typeof EMOTION_CONFIG] ?? EMOTION_CONFIG.Unknown;
+                      return (
+                        <div key={log.id} className={`calm-card border-2 p-4 flex items-center gap-4 ${
+                          log.is_crisis ? "border-red-300 bg-red-50" : "border-foreground/10 hover:border-foreground/30"
+                        }`}>
+                          <div className="text-2xl shrink-0">{lcfg.emoji}</div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-black text-sm">{lcfg.label}</span>
+                              {log.is_crisis && <span className="text-[10px] font-black bg-red-500 text-white px-2 py-0.5 rounded-full">🚨 Crisis</span>}
+                            </div>
+                            <p className="text-xs text-muted-foreground font-bold mt-0.5">
+                              {new Date(log.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                              {" · "}{Math.round(log.confidence * 100)}% confidence
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </CaregiverShell>

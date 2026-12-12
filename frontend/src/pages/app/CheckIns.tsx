@@ -1,12 +1,56 @@
 import { useState } from "react";
-import { UserCircle2, Calendar, Trophy, Settings, Sparkles, CheckCircle2, BookOpen, Utensils, Edit3, ArrowRight, Star, Bell, Mic, Palette, Play } from "lucide-react";
+import { UserCircle2, Calendar, Trophy, Settings, Sparkles, CheckCircle2, BookOpen, Utensils, Edit3, ArrowRight, Star, Bell, Mic, Palette, Play, Wind, Music, Pencil, Dumbbell, Heart, Coffee, Moon } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 
+type CheckInState = 0 | 1 | 2 | 3;
+
+interface Activity {
+  id: string;
+  title: string;
+  desc: string;
+  icon: React.ElementType;
+  color: string;
+  btnLabel: string;
+  time: string;
+  place: string;
+}
+
+const GOOD_ACTIVITIES: Activity[] = [
+  { id: "snack", title: "Snack Time", desc: "Fuel your brain with something yummy and healthy!", icon: Utensils, color: "bg-secondary/20 border-secondary text-secondary-foreground", btnLabel: "I'm munching!", time: "4:00 PM", place: "Kitchen" },
+  { id: "homework", title: "Homework Hero", desc: "You're feeling great — perfect time to knock out some tasks!", icon: Edit3, color: "bg-accent/20 border-accent text-accent-foreground", btnLabel: "Let's do this!", time: "4:30 PM", place: "Desk" },
+  { id: "reading", title: "Reading Time", desc: "Pick a book you love and dive into a new adventure!", icon: BookOpen, color: "bg-primary/20 border-primary text-primary", btnLabel: "Start reading!", time: "5:00 PM", place: "Living Room" },
+];
+
+const BAD_ACTIVITIES: Activity[] = [
+  { id: "breathe", title: "Breathing Break", desc: "Take slow deep breaths — in for 4, hold for 4, out for 4. You've got this.", icon: Wind, color: "bg-blue-100 border-blue-300 text-blue-700", btnLabel: "Start breathing", time: "Now", place: "Anywhere cozy" },
+  { id: "music", title: "Calm Music", desc: "Listen to your favourite calming songs and let your mind rest.", icon: Music, color: "bg-purple-100 border-purple-300 text-purple-700", btnLabel: "Play music", time: "4:00 PM", place: "Your room" },
+  { id: "journal", title: "Feelings Journal", desc: "Write or draw how you feel — getting it out always helps.", icon: Pencil, color: "bg-pink-100 border-pink-300 text-pink-700", btnLabel: "Open journal", time: "4:30 PM", place: "Quiet spot" },
+  { id: "stretch", title: "Gentle Stretch", desc: "A few easy stretches to shake off the tension from your day.", icon: Dumbbell, color: "bg-green-100 border-green-300 text-green-700", btnLabel: "Let's stretch!", time: "5:00 PM", place: "Living Room" },
+  { id: "snack", title: "Comfort Snack", desc: "Have a small snack you enjoy — it can really lift your mood!", icon: Coffee, color: "bg-amber-100 border-amber-300 text-amber-700", btnLabel: "Get my snack", time: "5:30 PM", place: "Kitchen" },
+  { id: "rest", title: "Rest Time", desc: "It's okay to just rest. Close your eyes and take a quiet break.", icon: Moon, color: "bg-indigo-100 border-indigo-300 text-indigo-700", btnLabel: "Rest now", time: "6:00 PM", place: "Bedroom" },
+];
+
 const CheckIns = () => {
-  const [checkInState, setCheckInState] = useState<0 | 1 | 2>(0); 
-  // 0: Start screen, 1: Mood selection, 2: Response
+  const [checkInState, setCheckInState] = useState<CheckInState>(0);
   const [selectedMood, setSelectedMood] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("Check-in");
+  const [completedActivities, setCompletedActivities] = useState<Set<string>>(new Set());
+  const [celebActivity, setCelebActivity] = useState<string | null>(null);
+  const [totalStars, setTotalStars] = useState(350);
+
+  const isGoodMood = selectedMood === 'Great' || selectedMood === 'Good';
+  const planActivities = isGoodMood ? GOOD_ACTIVITIES : BAD_ACTIVITIES;
+
+  const handleActivityClick = (id: string, title: string) => {
+    if (completedActivities.has(id)) return;
+    setCelebActivity(title);
+    setCompletedActivities(prev => new Set([...prev, id]));
+    setTotalStars(s => s + 50);
+  };
+
+  const handleCelebClose = () => {
+    setCelebActivity(null);
+  };
 
   const handleStartCheckIn = () => setCheckInState(1);
 
@@ -114,116 +158,95 @@ const CheckIns = () => {
       );
     }
 
+    const done = completedActivities.size;
+    const total = planActivities.length;
+
     return (
       <div className="animate-fade-up">
-        <div className="mb-8">
+        {/* Celebration popup */}
+        {celebActivity && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm" onClick={handleCelebClose}>
+            <div className="bg-background border-4 border-foreground rounded-[2rem] shadow-pop p-10 flex flex-col items-center gap-4 max-w-sm mx-4 animate-fade-up" onClick={e => e.stopPropagation()}>
+              <div className="text-6xl">🎉</div>
+              <h2 className="text-3xl font-black text-center text-primary">Amazing!</h2>
+              <p className="text-lg font-bold text-center text-muted-foreground">You completed <span className="text-foreground">{celebActivity}</span>!</p>
+              <p className="text-sm font-bold text-secondary">+50 ⭐ Stars earned!</p>
+              <button onClick={handleCelebClose} className="mt-2 px-8 py-3 rounded-full border-2 border-foreground font-black bg-primary text-primary-foreground hover:bg-primary/90 shadow-pop-sm active:scale-95 transition-all">
+                Keep going! 🚀
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mb-6">
           <h1 className="text-4xl md:text-5xl font-black text-primary mb-2 tracking-tight">
-            {selectedMood === 'Great' || selectedMood === 'Good' 
-              ? "I'm so glad you're feeling happy!" 
-              : selectedMood === 'Okay' 
-                ? "Thanks for sharing!" 
-                : "I'm sorry you had a tough day."}
+            {isGoodMood ? "Awesome! Let's make today great! 🌟" : selectedMood === 'Okay' ? "Thanks for sharing! 💛" : "I'm here for you. Let's take it easy. 🌿"}
           </h1>
-          <h2 className="text-3xl font-bold text-foreground">
-            {selectedMood === 'Great' || selectedMood === 'Good' 
-              ? "Let's make today awesome." 
-              : "Take some time to rest and reset."}
+          <h2 className="text-2xl font-bold text-foreground">
+            {isGoodMood ? "Here's your power-packed afternoon plan:" : "Here's your gentle reset plan for today:"}
           </h2>
-          
-          <div className="mt-6 inline-flex items-center gap-4 bg-background px-6 py-3 rounded-[2rem] border-2 border-foreground shadow-pop-sm hover:-translate-y-1 transition-transform">
-            <div className="w-10 h-10 rounded-full bg-primary flex items-center justify-center border-2 border-foreground shrink-0">
-              <Sparkles size={20} className="text-primary-foreground" />
-            </div>
-            <p className="font-bold italic text-muted-foreground text-sm pr-4">"If you need help planning, just click the button!"</p>
-          </div>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-6 mb-8">
-          <div className="calm-card border-2 border-foreground shadow-pop flex flex-col bg-background overflow-hidden group hover:-translate-y-2 transition-all">
-            <div className="h-32 bg-secondary/20 flex items-center justify-center border-b-2 border-foreground relative overflow-hidden">
-              <div className="absolute inset-0 bg-secondary/10 group-hover:bg-secondary/30 transition-colors" />
-              <Utensils size={48} className="text-secondary-foreground/40 transform group-hover:scale-110 transition-transform" />
-              <div className="absolute top-4 right-4 w-10 h-10 bg-secondary rounded-full border-2 border-foreground flex items-center justify-center shadow-sm">
-                <Utensils size={20} className="text-secondary-foreground" />
-              </div>
+        {/* Progress bar */}
+        <div className="calm-card p-5 border-2 border-foreground shadow-pop-sm bg-background/80 mb-6 flex items-center gap-4">
+          <div className="flex-1">
+            <div className="flex justify-between mb-2">
+              <span className="font-black text-sm">{done} of {total} activities done</span>
+              <span className="font-bold text-sm text-secondary">{done * 50} ⭐ earned today</span>
             </div>
-            <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl font-black mb-2 text-primary">Snack Time</h3>
-              <p className="text-sm font-bold text-muted-foreground mb-6 leading-relaxed">Fuel your brain and body with something yummy and healthy!</p>
-              <button className="mt-auto w-full py-3 rounded-full border-2 border-foreground font-black bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground transition-colors shadow-sm">
-                I'm munching!
-              </button>
+            <div className="w-full h-4 rounded-full bg-muted border-2 border-foreground overflow-hidden">
+              <div className="h-full bg-primary transition-all duration-500 rounded-full" style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }} />
             </div>
           </div>
-
-          <div className="calm-card border-2 border-foreground shadow-pop flex flex-col bg-background overflow-hidden group hover:-translate-y-2 transition-all">
-            <div className="h-32 bg-accent/20 flex items-center justify-center border-b-2 border-foreground relative overflow-hidden">
-              <div className="absolute inset-0 bg-accent/10 group-hover:bg-accent/30 transition-colors" />
-              <BookOpen size={48} className="text-accent-foreground/40 transform group-hover:scale-110 transition-transform" />
-              <div className="absolute top-4 right-4 w-10 h-10 bg-accent rounded-full border-2 border-foreground flex items-center justify-center shadow-sm">
-                <Edit3 size={20} className="text-accent-foreground" />
-              </div>
-            </div>
-            <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl font-black mb-2 text-accent">Homework Hero</h3>
-              <p className="text-sm font-bold text-muted-foreground mb-6 leading-relaxed">You're feeling {selectedMood?.toLowerCase() || 'ready'}, which is the perfect time to knock out some tasks!</p>
-              <button className="mt-auto w-full py-3 rounded-full border-2 border-foreground font-black bg-accent text-accent-foreground hover:bg-accent/90 transition-colors shadow-sm">
-                Let's do this!
-              </button>
-            </div>
-          </div>
-
-          <div className="calm-card border-2 border-foreground shadow-pop flex flex-col bg-background overflow-hidden group hover:-translate-y-2 transition-all">
-            <div className="h-32 bg-primary/20 flex items-center justify-center border-b-2 border-foreground relative overflow-hidden">
-              <div className="absolute inset-0 bg-primary/10 group-hover:bg-primary/30 transition-colors" />
-              <Calendar size={48} className="text-primary/40 transform group-hover:scale-110 transition-transform" />
-              <div className="absolute top-4 right-4 w-10 h-10 bg-background rounded-full border-2 border-foreground flex items-center justify-center shadow-sm">
-                <Calendar size={20} className="text-foreground" />
-              </div>
-            </div>
-            <div className="p-6 flex-1 flex flex-col">
-              <h3 className="text-xl font-black mb-2 text-primary">Day Planner</h3>
-              <p className="text-sm font-bold text-muted-foreground mb-6 leading-relaxed">See what else is coming up today and stay ahead of the game!</p>
-              <button className="mt-auto w-full py-3 rounded-full border-2 border-foreground font-black bg-background hover:bg-muted transition-colors shadow-sm">
-                Help me plan
-              </button>
-            </div>
-          </div>
+          {done === total && total > 0 && <span className="text-2xl">🏆</span>}
         </div>
 
-        <div className="calm-card p-8 border-2 border-foreground shadow-pop-sm bg-background/80 backdrop-blur-sm mt-auto max-w-2xl mx-auto w-full">
-          <h3 className="text-center font-black text-xl mb-6">Afternoon Progress</h3>
-          <div className="flex items-center justify-center mb-6">
-            <div className="flex items-center w-full">
-              <div className="w-12 h-12 rounded-full bg-secondary border-2 border-foreground flex items-center justify-center z-10 shadow-sm shrink-0">
-                <CheckCircle2 size={28} className="text-secondary-foreground" />
+        <div className="grid md:grid-cols-3 gap-5 mb-6">
+          {planActivities.map((act) => {
+            const Icon = act.icon;
+            const done = completedActivities.has(act.id);
+            return (
+              <div key={act.id} className={`calm-card border-2 border-foreground shadow-pop flex flex-col bg-background overflow-hidden group transition-all ${done ? 'opacity-70' : 'hover:-translate-y-2'}`}>
+                <div className={`h-28 flex items-center justify-center border-b-2 border-foreground relative overflow-hidden ${act.color.split(' ')[0]}`}>
+                  <Icon size={44} className="opacity-30 group-hover:scale-110 transition-transform" />
+                  <div className={`absolute top-3 right-3 w-9 h-9 rounded-full border-2 border-foreground flex items-center justify-center shadow-sm ${act.color.split(' ')[0]}`}>
+                    {done ? <CheckCircle2 size={18} className="text-green-600" /> : <Icon size={18} />}
+                  </div>
+                </div>
+                <div className="p-5 flex-1 flex flex-col">
+                  <h3 className="text-lg font-black mb-1">{act.title}</h3>
+                  <p className="text-xs font-bold text-muted-foreground mb-4 leading-relaxed flex-1">{act.desc}</p>
+                  <button
+                    onClick={() => !done && handleActivityClick(act.id, act.title)}
+                    className={`w-full py-3 rounded-full border-2 border-foreground font-black transition-all shadow-sm active:scale-95 ${
+                      done
+                        ? 'bg-green-100 text-green-700 cursor-default'
+                        : 'bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground'
+                    }`}
+                  >
+                    {done ? '✅ Done!' : act.btnLabel}
+                  </button>
+                </div>
               </div>
-              <div className="flex-1 h-2 bg-foreground -mx-1" />
-              <div className="w-12 h-12 rounded-full bg-background border-2 border-foreground flex items-center justify-center z-10 text-muted-foreground font-black text-lg shrink-0">
-                2
-              </div>
-              <div className="flex-1 h-2 bg-muted border-y-2 border-foreground/20 -mx-1" />
-              <div className="w-12 h-12 rounded-full bg-background border-2 border-foreground flex items-center justify-center z-10 text-muted-foreground font-black text-lg shrink-0">
-                3
-              </div>
-            </div>
-          </div>
-          <p className="text-center text-sm font-bold text-muted-foreground">1 of 3 afternoon goals completed. Keep that {selectedMood === 'Great' || selectedMood === 'Good' ? 'happy' : 'steady'} energy going!</p>
+            );
+          })}
         </div>
-        
-        <div className="flex justify-center mt-8">
-          <button 
+
+        <div className="flex justify-center mt-4">
+          <button
             onClick={() => { setCheckInState(0); setSelectedMood(null); }}
             className="text-sm font-black text-muted-foreground hover:text-foreground underline underline-offset-4"
           >
-            Restart Check-in flow (Demo)
+            Restart Check-in (Demo)
           </button>
         </div>
       </div>
     );
   };
 
-  const renderMyPlan = () => (
+  const renderMyPlan = () => {
+    const activities = selectedMood ? planActivities : GOOD_ACTIVITIES;
+    return (
     <div className="animate-fade-up max-w-4xl mx-auto w-full h-full flex flex-col">
       <div className="mb-8 flex items-center gap-4">
         <div className="w-16 h-16 rounded-full bg-accent border-2 border-foreground flex items-center justify-center shadow-pop-sm">
@@ -231,52 +254,38 @@ const CheckIns = () => {
         </div>
         <div>
           <h1 className="text-4xl font-black text-foreground mb-1">My Plan</h1>
-          <p className="text-lg font-bold text-muted-foreground">Here is what is coming up today.</p>
+          <p className="text-lg font-bold text-muted-foreground">{selectedMood ? (isGoodMood ? "Your power-packed afternoon plan!" : "Your gentle reset plan for today.") : "Complete your check-in to see your plan!"}</p>
         </div>
       </div>
 
       <div className="space-y-4">
-        <div className="calm-card p-6 flex items-center gap-6 bg-background border-2 border-foreground shadow-pop-sm hover:-translate-y-1 transition-all">
-          <div className="w-16 h-16 rounded-2xl bg-secondary border-2 border-foreground flex items-center justify-center shrink-0">
-            <Utensils size={32} className="text-secondary-foreground" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-xl font-black mb-1">Snack Time</h3>
-            <p className="font-bold text-muted-foreground">4:00 PM • Kitchen</p>
-          </div>
-          <button className="w-12 h-12 rounded-full border-2 border-foreground bg-primary flex items-center justify-center shadow-sm">
-            <CheckCircle2 size={24} className="text-primary-foreground" />
-          </button>
-        </div>
-
-        <div className="calm-card p-6 flex items-center gap-6 bg-background border-2 border-foreground shadow-pop-sm hover:-translate-y-1 transition-all">
-          <div className="w-16 h-16 rounded-2xl bg-accent border-2 border-foreground flex items-center justify-center shrink-0">
-            <BookOpen size={32} className="text-accent-foreground" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-xl font-black mb-1">Reading 15 Mins</h3>
-            <p className="font-bold text-muted-foreground">4:30 PM • Living Room</p>
-          </div>
-          <button className="w-12 h-12 rounded-full border-2 border-foreground bg-muted flex items-center justify-center shadow-sm text-muted-foreground hover:bg-background">
-            <ArrowRight size={24} />
-          </button>
-        </div>
-
-        <div className="calm-card p-6 flex items-center gap-6 bg-background border-2 border-foreground shadow-pop-sm hover:-translate-y-1 transition-all">
-          <div className="w-16 h-16 rounded-2xl bg-primary border-2 border-foreground flex items-center justify-center shrink-0">
-            <Edit3 size={32} className="text-primary-foreground" />
-          </div>
-          <div className="flex-1">
-            <h3 className="text-xl font-black mb-1">Math Exercises</h3>
-            <p className="font-bold text-muted-foreground">5:00 PM • Desk</p>
-          </div>
-          <button className="w-12 h-12 rounded-full border-2 border-foreground bg-muted flex items-center justify-center shadow-sm text-muted-foreground hover:bg-background">
-            <ArrowRight size={24} />
-          </button>
-        </div>
+        {activities.map((act) => {
+          const Icon = act.icon;
+          const done = completedActivities.has(act.id);
+          return (
+            <div key={act.id} className={`calm-card p-6 flex items-center gap-6 bg-background border-2 border-foreground shadow-pop-sm hover:-translate-y-1 transition-all ${done ? 'opacity-60' : ''}`}>
+              <div className={`w-16 h-16 rounded-2xl border-2 border-foreground flex items-center justify-center shrink-0 ${act.color.split(' ')[0]}`}>
+                <Icon size={32} />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-xl font-black mb-1">{act.title}</h3>
+                <p className="font-bold text-muted-foreground">{act.time} • {act.place}</p>
+              </div>
+              <button
+                onClick={() => !done && handleActivityClick(act.id, act.title)}
+                className={`w-12 h-12 rounded-full border-2 border-foreground flex items-center justify-center shadow-sm transition-all active:scale-95 ${
+                  done ? 'bg-green-100' : 'bg-primary hover:bg-primary/80'
+                }`}
+              >
+                {done ? <CheckCircle2 size={24} className="text-green-600" /> : <ArrowRight size={24} className="text-primary-foreground" />}
+              </button>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
+  };
 
   const renderRewards = () => (
     <div className="animate-fade-up max-w-4xl mx-auto w-full">
@@ -294,7 +303,7 @@ const CheckIns = () => {
         <div className="w-32 h-32 rounded-full bg-primary/20 flex items-center justify-center mb-6 border-4 border-primary">
           <Star size={64} className="text-primary fill-primary" />
         </div>
-        <h2 className="text-6xl font-black mb-4 text-foreground">350</h2>
+        <h2 className="text-6xl font-black mb-4 text-foreground">{totalStars}</h2>
         <p className="text-xl font-bold text-muted-foreground">Total Stars Collected</p>
       </div>
 

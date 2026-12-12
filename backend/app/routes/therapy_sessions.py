@@ -4,7 +4,7 @@ Handles session scheduling, participant management, and Stream Video token gener
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 import uuid
 import os
@@ -198,6 +198,24 @@ def create_session(req: CreateSessionRequest, db: Session = Depends(get_db)):
     return _session_to_out(session)
 
 
+def _auto_expire_sessions(sessions: list, db: Session) -> None:
+    """Mark sessions as completed if scheduled_time + duration has passed."""
+    now = datetime.now(timezone.utc)
+    changed = False
+    for s in sessions:
+        if s.status in ("completed", "cancelled", "declined"):
+            continue
+        if s.scheduled_time:
+            end_time = s.scheduled_time.replace(tzinfo=timezone.utc) + timedelta(minutes=s.duration_minutes)
+            if now >= end_time:
+                s.status = "completed"
+                if not s.ended_at:
+                    s.ended_at = end_time
+                changed = True
+    if changed:
+        db.commit()
+
+
 @router.get("/sessions", response_model=list)
 def list_sessions(firebase_uid: str = Query(...), db: Session = Depends(get_db)):
     """List sessions relevant to the calling user (any role)."""
@@ -214,7 +232,6 @@ def list_sessions(firebase_uid: str = Query(...), db: Session = Depends(get_db))
             models.TherapySession.child_user_id == user.id
         ).order_by(models.TherapySession.scheduled_time.desc().nullslast()).all()
     else:
-        # parent or caregiver — return sessions they are a participant of
         participant_sessions = db.query(models.TherapySessionParticipant).filter(
             models.TherapySessionParticipant.user_id == user.id
         ).all()
@@ -223,6 +240,7 @@ def list_sessions(firebase_uid: str = Query(...), db: Session = Depends(get_db))
             models.TherapySession.id.in_(session_ids)
         ).order_by(models.TherapySession.scheduled_time.desc().nullslast()).all()
 
+    _auto_expire_sessions(sessions, db)
     return [_session_to_out(s) for s in sessions]
 
 

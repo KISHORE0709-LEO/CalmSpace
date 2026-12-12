@@ -1,36 +1,50 @@
 import { ParentShell } from "@/components/ParentShell";
-import { Lightbulb, ShieldCheck, History, Loader2, Users, Wifi, WifiOff, Camera, CameraOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Lightbulb, ShieldCheck, History, Loader2, Users, Wifi, WifiOff, Camera, CameraOff, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { careTeamApi, LinkedChild } from "@/lib/careTeamApi";
+import { careTeamApi, LinkedChild, EmotionEntry } from "@/lib/careTeamApi";
 import { useChildEmotionWatch } from "@/hooks/useChildEmotionWatch";
+import { API_BASE_URL } from "@/lib/api";
 
 const EMOTION_CONFIG = {
-  Calm:        { emoji: "😌", label: "Calm",        bg: "from-green-100 to-emerald-100",  text: "text-green-900",  bar: "bg-green-400",  actions: ["✅ Continue current activity", "🎵 Keep ambient music low", "💡 Maintain current lighting"] },
-  Happy:       { emoji: "😊", label: "Happy",       bg: "from-yellow-100 to-amber-100",   text: "text-yellow-900", bar: "bg-yellow-400", actions: ["🎉 Encourage play or sharing", "🎨 Offer creative activities", "🗣️ Engage in conversation"] },
-  Distressed:  { emoji: "😰", label: "Distressed",  bg: "from-orange-100 to-amber-100",   text: "text-orange-900", bar: "bg-orange-400", actions: ["💡 Dim the lights", "🎧 Offer calming sounds", "🛋️ Guide to a quiet space"] },
-  Overwhelmed: { emoji: "🤯", label: "Overwhelmed", bg: "from-red-100 to-rose-100",        text: "text-red-900",    bar: "bg-red-500",    actions: ["🚨 Activate Sanctuary Mode", "🔇 Reduce all noise", "🤝 Offer physical comfort"] },
-  Unknown:     { emoji: "🌫️", label: "Detecting…",  bg: "from-gray-100 to-slate-100",     text: "text-gray-900",   bar: "bg-gray-400",   actions: [] },
+  Calm:        { emoji: "😌", label: "Calm",        bg: "from-green-100 to-emerald-100",  text: "text-green-900",  bar: "bg-green-400",  dot: "bg-green-400",  actions: ["✅ Continue current activity", "🎵 Keep ambient music low", "💡 Maintain current lighting"] },
+  Happy:       { emoji: "😊", label: "Happy",       bg: "from-yellow-100 to-amber-100",   text: "text-yellow-900", bar: "bg-yellow-400", dot: "bg-yellow-400", actions: ["🎉 Encourage play or sharing", "🎨 Offer creative activities", "🗣️ Engage in conversation"] },
+  Distressed:  { emoji: "😰", label: "Distressed",  bg: "from-orange-100 to-amber-100",   text: "text-orange-900", bar: "bg-orange-400", dot: "bg-orange-400", actions: ["💡 Dim the lights", "🎧 Offer calming sounds", "🛋️ Guide to a quiet space"] },
+  Overwhelmed: { emoji: "🤯", label: "Overwhelmed", bg: "from-red-100 to-rose-100",        text: "text-red-900",    bar: "bg-red-500",    dot: "bg-red-500",    actions: ["🚨 Activate Sanctuary Mode", "🔇 Reduce all noise", "🤝 Offer physical comfort"] },
+  Unknown:     { emoji: "🌫️", label: "Detecting…",  bg: "from-gray-100 to-slate-100",     text: "text-gray-900",   bar: "bg-gray-400",   dot: "bg-gray-300",   actions: [] },
 };
 
-const MAX_HISTORY = 12;
+function groupByDay(logs: EmotionEntry[]): Record<string, EmotionEntry[]> {
+  const groups: Record<string, EmotionEntry[]> = {};
+  logs.forEach(l => {
+    const day = new Date(l.logged_at).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    if (!groups[day]) groups[day] = [];
+    groups[day].push(l);
+  });
+  return groups;
+}
+
+const MAX_TIMELINE = 20;
 
 const LiveEmotion = () => {
   const { user } = useAuth();
   const [children, setChildren] = useState<LinkedChild[]>([]);
   const [selectedChild, setSelectedChild] = useState<LinkedChild | null>(null);
   const [loadingChildren, setLoadingChildren] = useState(true);
-  const [timeline, setTimeline] = useState<{ emotion: string; conf: number; time: string; ts: number }[]>([]);
-  const lastEmotionRef = useRef<string>("");
+  const [historyLogs, setHistoryLogs] = useState<EmotionEntry[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [timeline, setTimeline] = useState<{ emotion: string; conf: number; time: string; ts: number; loggedAt: string }[]>([]);
+  const lastLoggedAtRef = useRef<string>("");
 
   const { packet, status: wsStatus } = useChildEmotionWatch(selectedChild?.id ?? null);
 
   const emotion = packet?.state || "Unknown";
   const confidence = packet?.confidence || 0;
   const probs = packet?.probs || { Calm: 0, Happy: 0, Distressed: 0, Overwhelmed: 0 };
-  const isLive = wsStatus === "connected" && packet?.type === "live";
+  const hasData = !!packet && emotion !== "Unknown";
   const cfg = EMOTION_CONFIG[emotion as keyof typeof EMOTION_CONFIG] ?? EMOTION_CONFIG.Unknown;
 
+  // Load children
   useEffect(() => {
     if (!user) return;
     careTeamApi.getMyChildren(user.uid)
@@ -38,17 +52,38 @@ const LiveEmotion = () => {
       .finally(() => setLoadingChildren(false));
   }, [user]);
 
+  // Load history logs
+  const loadHistory = useCallback(() => {
+    if (!selectedChild || !user) return;
+    setLoadingHistory(true);
+    careTeamApi.getHistory(selectedChild.id, user.uid, 200)
+      .then(setHistoryLogs)
+      .finally(() => setLoadingHistory(false));
+  }, [selectedChild, user]);
+
   useEffect(() => {
-    if (emotion !== "Unknown" && emotion !== lastEmotionRef.current) {
-      lastEmotionRef.current = emotion;
-      const now = new Date();
-      setTimeline(prev => [{
-        emotion, conf: confidence,
-        time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        ts: now.getTime(),
-      }, ...prev].slice(0, MAX_HISTORY));
-    }
-  }, [emotion, confidence]);
+    loadHistory();
+    const interval = setInterval(loadHistory, 15000);
+    return () => clearInterval(interval);
+  }, [loadHistory]);
+
+  // Build session timeline from live packets
+  useEffect(() => {
+    if (!packet || !packet.logged_at) return;
+    if (packet.logged_at === lastLoggedAtRef.current) return;
+    lastLoggedAtRef.current = packet.logged_at;
+    if (emotion === "Unknown") return;
+    const now = new Date(packet.logged_at);
+    setTimeline(prev => [{
+      emotion,
+      conf: confidence,
+      time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+      ts: now.getTime(),
+      loggedAt: packet.logged_at,
+    }, ...prev].slice(0, MAX_TIMELINE));
+  }, [packet]);
+
+  const dayGroups = groupByDay(historyLogs);
 
   if (loadingChildren) return (
     <ParentShell fullWidth>
@@ -69,6 +104,8 @@ const LiveEmotion = () => {
   return (
     <ParentShell fullWidth>
       <div className="w-full max-w-[1800px] mx-auto px-4 pb-12 animate-fade-up">
+
+        {/* Header */}
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-4xl font-black tracking-tight">Live Emotion</h1>
@@ -96,16 +133,16 @@ const LiveEmotion = () => {
         )}
 
         <div className="grid lg:grid-cols-12 gap-6 items-start">
-          {/* LEFT */}
+
+          {/* LEFT — child info + probabilities */}
           <div className="lg:col-span-3 flex flex-col gap-5">
             <div className="calm-card border-4 border-foreground shadow-pop p-5">
               <div className={`flex items-center gap-2 px-3 py-2 rounded-xl font-black text-sm border-2 mb-4 ${
-                isLive ? "bg-green-100 border-green-400 text-green-800"
-                : packet ? "bg-amber-100 border-amber-400 text-amber-800"
+                hasData ? "bg-green-100 border-green-400 text-green-800"
                 : "bg-gray-100 border-gray-300 text-gray-600"
               }`}>
-                <div className={`w-2.5 h-2.5 rounded-full ${isLive ? "bg-green-500 animate-pulse" : "bg-amber-400"}`} />
-                {isLive ? "🔴 Live Stream Active" : packet ? "📊 Last Known State" : "Waiting for child…"}
+                <div className={`w-2.5 h-2.5 rounded-full ${hasData ? "bg-green-500 animate-pulse" : "bg-gray-400"}`} />
+                {hasData ? "🔴 Live Data" : "Waiting for child…"}
               </div>
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-12 h-12 rounded-full bg-primary/20 border-4 border-foreground flex items-center justify-center text-xl font-black text-primary shrink-0">
@@ -114,13 +151,15 @@ const LiveEmotion = () => {
                 <div>
                   <p className="font-black">{selectedChild?.name}</p>
                   <p className="text-xs text-muted-foreground font-bold">
-                    {packet?.logged_at ? `Last: ${new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "No data yet"}
+                    {packet?.logged_at
+                      ? `Updated: ${new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                      : "No data yet"}
                   </p>
                 </div>
               </div>
               <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground border-t-2 border-foreground/10 pt-3">
-                {isLive ? <Camera className="w-4 h-4 text-green-500" /> : <CameraOff className="w-4 h-4 text-muted-foreground" />}
-                {isLive ? "Child's camera active" : "Camera not streaming"}
+                {hasData ? <Camera className="w-4 h-4 text-green-500" /> : <CameraOff className="w-4 h-4 text-muted-foreground" />}
+                {hasData ? "Child's camera active" : "Camera not streaming"}
               </div>
             </div>
 
@@ -154,15 +193,20 @@ const LiveEmotion = () => {
             </div>
           </div>
 
-          {/* CENTER */}
+          {/* CENTER — big emotion display */}
           <div className="lg:col-span-6 flex flex-col gap-5">
             <div className={`calm-card bg-gradient-to-br ${cfg.bg} border-4 border-foreground shadow-pop-xl p-10 flex flex-col items-center text-center`}>
               <div className={`inline-flex items-center gap-2 bg-white/90 border-4 border-foreground shadow-pop px-5 py-1.5 rounded-full font-black uppercase tracking-widest ${cfg.text} mb-6 text-xs`}>
-                {isLive ? "🟢 Live Detection" : "📊 Last Known"} · {cfg.label}
+                {hasData ? "🟢 Live" : "⏳ Waiting"} · {cfg.label}
               </div>
               <div className="text-[100px] leading-none drop-shadow-2xl mb-4 transition-all duration-500">{cfg.emoji}</div>
               <h1 className={`text-5xl font-black ${cfg.text} tracking-tight mb-2`}>{cfg.label}</h1>
               <p className={`text-sm font-bold ${cfg.text} opacity-70`}>{Math.round(confidence * 100)}% confidence</p>
+              {packet?.logged_at && (
+                <p className="text-xs text-muted-foreground mt-2 font-bold">
+                  Last updated: {new Date(packet.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                </p>
+              )}
             </div>
 
             {cfg.actions.length > 0 && (
@@ -181,38 +225,35 @@ const LiveEmotion = () => {
               </div>
             )}
 
-            {!packet && (
+            {!hasData && (
               <div className="calm-card border-4 border-foreground shadow-pop p-8 text-center bg-muted/30">
                 <CameraOff className="w-12 h-12 mx-auto mb-3 text-muted-foreground" />
-                <p className="font-black text-muted-foreground">No emotion data yet.</p>
+                <p className="font-black text-muted-foreground">No live emotion data yet.</p>
                 <p className="text-sm text-muted-foreground mt-1">{selectedChild?.name} needs to open the Feelings page with camera on.</p>
               </div>
             )}
           </div>
 
-          {/* RIGHT — Timeline */}
+          {/* RIGHT — session timeline */}
           <div className="lg:col-span-3">
             <div className="calm-card border-4 border-foreground shadow-pop p-5">
               <h3 className="text-sm font-black flex items-center gap-2 mb-4 uppercase tracking-wider">
-                <History className="w-4 h-4 text-primary" /> Emotion Timeline
+                <History className="w-4 h-4 text-primary" /> This Session
               </h3>
               {timeline.length === 0 ? (
                 <div className="text-center py-8">
                   <p className="text-sm text-muted-foreground font-bold">No transitions yet</p>
-                  <p className="text-xs text-muted-foreground mt-1">Updates in real time as emotions change</p>
+                  <p className="text-xs text-muted-foreground mt-1">Updates every few seconds</p>
                 </div>
               ) : (
                 <div className="relative">
                   <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-foreground/10" />
-                  <div className="space-y-3">
+                  <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
                     {timeline.map((h, i) => {
                       const hcfg = EMOTION_CONFIG[h.emotion as keyof typeof EMOTION_CONFIG] ?? EMOTION_CONFIG.Unknown;
                       return (
                         <div key={h.ts} className="flex items-start gap-3 pl-2">
-                          <div className={`w-5 h-5 rounded-full border-4 border-foreground shrink-0 mt-0.5 z-10 ${
-                            h.emotion === "Calm" ? "bg-green-400" : h.emotion === "Happy" ? "bg-yellow-400"
-                            : h.emotion === "Distressed" ? "bg-orange-400" : h.emotion === "Overwhelmed" ? "bg-red-500" : "bg-gray-300"
-                          } ${i === 0 ? "animate-pulse" : ""}`} />
+                          <div className={`w-5 h-5 rounded-full border-4 border-foreground shrink-0 mt-0.5 z-10 ${hcfg.dot} ${i === 0 ? "animate-pulse" : ""}`} />
                           <div className={`flex-1 p-2.5 rounded-xl border-2 ${
                             h.emotion === "Overwhelmed" ? "bg-red-50 border-red-300"
                             : h.emotion === "Distressed" ? "bg-orange-50 border-orange-200"
@@ -236,6 +277,70 @@ const LiveEmotion = () => {
             </div>
           </div>
         </div>
+
+        {/* ── Day-wise Emotion History Log ── */}
+        <div className="mt-10">
+          <div className="flex items-center justify-between mb-5">
+            <h2 className="text-2xl font-black flex items-center gap-2">
+              <History className="w-6 h-6 text-primary" /> Emotion History Log
+            </h2>
+            <button onClick={loadHistory} className="p-2 rounded-xl border-2 border-foreground/20 hover:bg-muted transition-all">
+              <RefreshCw className={`w-4 h-4 ${loadingHistory ? "animate-spin" : ""}`} />
+            </button>
+          </div>
+
+          {loadingHistory && historyLogs.length === 0 ? (
+            <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-primary" /></div>
+          ) : historyLogs.length === 0 ? (
+            <div className="calm-card p-10 text-center border-2 border-foreground/10">
+              <p className="font-black text-muted-foreground">No emotion history yet.</p>
+              <p className="text-sm text-muted-foreground mt-1">History appears here as {selectedChild?.name} uses the Feelings page.</p>
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {Object.entries(dayGroups).map(([day, logs]) => (
+                <div key={day}>
+                  <div className="flex items-center gap-3 mb-3">
+                    <div className="h-px flex-1 bg-foreground/10" />
+                    <span className="text-xs font-black uppercase tracking-widest text-muted-foreground px-3 py-1 bg-muted rounded-full border border-foreground/10">{day}</span>
+                    <div className="h-px flex-1 bg-foreground/10" />
+                  </div>
+                  <div className="space-y-2">
+                    {logs.map((log, i) => {
+                      const lcfg = EMOTION_CONFIG[log.state as keyof typeof EMOTION_CONFIG] ?? EMOTION_CONFIG.Unknown;
+                      return (
+                        <div key={log.id} className={`calm-card border-2 p-4 flex items-center gap-4 transition-all ${
+                          log.is_crisis ? "border-red-300 bg-red-50" : "border-foreground/10 hover:border-foreground/30"
+                        }`}>
+                          <div className={`w-10 h-10 rounded-full border-2 border-foreground flex items-center justify-center text-lg shrink-0 ${lcfg.dot}`}>
+                            {lcfg.emoji}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-black text-sm">{lcfg.label}</span>
+                              {log.is_crisis && <span className="text-[10px] font-black bg-red-500 text-white px-2 py-0.5 rounded-full">🚨 Crisis</span>}
+                            </div>
+                            <p className="text-xs text-muted-foreground font-bold mt-0.5">
+                              {new Date(log.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                              {" · "}{Math.round(log.confidence * 100)}% confidence
+                            </p>
+                          </div>
+                          <div className="flex gap-1 shrink-0">
+                            {(["Calm", "Happy", "Distressed", "Overwhelmed"] as const).map(k => (
+                              <div key={k} title={k} className={`w-2 rounded-full ${EMOTION_CONFIG[k].dot}`}
+                                style={{ height: `${Math.round((log.probs[k] || 0) * 32)}px`, minHeight: 4 }} />
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
       </div>
     </ParentShell>
   );

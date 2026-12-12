@@ -40,6 +40,12 @@ const AssignedTasks = () => {
   const [newTask, setNewTask] = useState({ title: "", priority: "Medium" as Priority, dueWindow: "Today" as "Today"|"This week" });
   const [isAdding, setIsAdding] = useState(false);
 
+  const openAddModal = () => {
+    setNewTask({ title: "", priority: "Medium", dueWindow: "Today" });
+    setIsAdding(false);
+    setIsAddModalOpen(true);
+  };
+
   useEffect(() => {
     if (!user) return;
     const q = query(collection(db, "tasks"), orderBy("createdAt", "desc"));
@@ -91,10 +97,10 @@ const AssignedTasks = () => {
       toast.success("Task added successfully");
       setIsAddModalOpen(false);
       setNewTask({ title: "", priority: "Medium", dueWindow: "Today" });
+      setIsAdding(false);
     } catch (e) {
       console.error(e);
       toast.error("Failed to add task");
-    } finally {
       setIsAdding(false);
     }
   };
@@ -238,7 +244,7 @@ const AssignedTasks = () => {
       <div className="pt-8 pb-12 animate-fade-up max-w-[1800px] mx-auto px-4">
         
         <div className="flex justify-end mb-4">
-            <Button onClick={() => setIsAddModalOpen(true)} className="h-12 rounded-xl font-black shadow-pop-sm border-2 border-foreground bg-primary hover:-translate-y-1 transition-all">
+            <Button onClick={() => openAddModal()} className="h-12 rounded-xl font-black shadow-pop-sm border-2 border-foreground bg-primary hover:-translate-y-1 transition-all">
                 <Plus className="w-5 h-5 mr-2" /> Add Task
             </Button>
         </div>

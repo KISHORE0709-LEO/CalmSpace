@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, useRef, ReactNode, useCallback } from "react";
-import { careTeamApi } from "@/lib/careTeamApi";
 import { auth } from "@/lib/firebase";
 
 export type EmotionState = "Calm" | "Happy" | "Distressed" | "Overwhelmed" | "Unknown";
@@ -180,13 +179,24 @@ export const EmotionProvider = ({ children }: { children: ReactNode }) => {
 
           if (packet.calmspace_state) {
             setEmotion(packet.calmspace_state);
-            // Persist emotion log every 5 frames to keep parent/caregiver dashboard live
-            if (packet.frame_id % 5 === 0 && auth.currentUser) {
-              careTeamApi.logEmotion(auth.currentUser.uid, {
-                state: packet.calmspace_state,
-                dominant_emotion: packet.dominant_emotion || packet.calmspace_state,
-                confidence: packet.detection_confidence || 0,
-                probs: packet.calmspace_mapped_probabilities || { Calm:0.25, Happy:0.25, Distressed:0.25, Overwhelmed:0.25 }
+            // Log every 3rd frame to keep parent/caregiver dashboard live
+            if (packet.frame_id % 3 === 0 && auth.currentUser) {
+              const uid = auth.currentUser.uid;
+              const probs = packet.calmspace_mapped_probabilities || { Calm:0.25, Happy:0.25, Distressed:0.25, Overwhelmed:0.25 };
+              fetch(`${import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || 'http://localhost:8000'}/api/emotion/log`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  firebase_uid: uid,
+                  state: packet.calmspace_state,
+                  calmspace_state: packet.calmspace_state,
+                  dominant_emotion: packet.dominant_emotion || packet.calmspace_state,
+                  confidence: packet.detection_confidence || 0,
+                  prob_calm: probs.Calm || 0,
+                  prob_happy: probs.Happy || 0,
+                  prob_distressed: probs.Distressed || 0,
+                  prob_overwhelmed: probs.Overwhelmed || 0,
+                })
               }).catch(() => {});
             }
           }
