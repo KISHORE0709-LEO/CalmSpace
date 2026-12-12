@@ -181,12 +181,13 @@ const CrisisAlerts = () => {
                         {isAck && <span className="text-xs font-black bg-blue-100 text-blue-700 border-2 border-blue-300 px-2 py-0.5 rounded-full">Acknowledged</span>}
                         {i === 0 && !isAck && <span className="text-xs font-black bg-red-500 text-white px-2 py-0.5 rounded-full border-2 border-foreground">Latest</span>}
                       </div>
-                      <div className="flex flex-wrap gap-4 text-sm font-bold text-muted-foreground">
+                      <div className="flex flex-wrap gap-3 text-sm font-bold text-muted-foreground">
                         <span className="flex items-center gap-1"><Clock className="w-4 h-4" /> {timeSince(alert.logged_at)}</span>
-                        <span>Confidence: <strong>{Math.round(alert.confidence * 100)}%</strong></span>
-                        <span>Overwhelm: <strong>{Math.round(alert.prob_overwhelmed * 100)}%</strong></span>
+                        <span>📅 {new Date(alert.logged_at).toLocaleDateString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</span>
+                        <span>🕐 {new Date(alert.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+                        <span>🎯 Confidence: <strong>{Math.round(alert.confidence * 100)}%</strong></span>
+                        <span>🤯 Overwhelm: <strong>{Math.round(alert.prob_overwhelmed * 100)}%</strong></span>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1">{new Date(alert.logged_at).toLocaleString()}</p>
                     </div>
                   </div>
 
@@ -232,10 +233,14 @@ const CrisisAlerts = () => {
                 <div className="flex flex-col gap-3">
                   {resolvedAlerts.map(alert => (
                     <div key={alert.id} className="calm-card border-2 border-foreground/10 p-4 opacity-60">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between flex-wrap gap-2">
                         <div>
                           <span className="font-black text-sm">🤯 Overwhelmed — Resolved</span>
-                          <p className="text-xs text-muted-foreground mt-0.5">{new Date(alert.logged_at).toLocaleString()} · {Math.round(alert.prob_overwhelmed * 100)}% overwhelm</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            📅 {new Date(alert.logged_at).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })} &nbsp;
+                            🕐 {new Date(alert.logged_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} &nbsp;·&nbsp;
+                            {Math.round(alert.prob_overwhelmed * 100)}% overwhelm
+                          </p>
                         </div>
                         <span className="text-xs font-black bg-green-100 text-green-700 border-2 border-green-300 px-2 py-0.5 rounded-full">Resolved</span>
                       </div>
